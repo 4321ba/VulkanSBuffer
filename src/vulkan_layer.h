@@ -1,5 +1,6 @@
 #ifndef VULKAN_INTRO_VULKAN_LAYER_H
 #define VULKAN_INTRO_VULKAN_LAYER_H
+#include "pch.h"
 
 #define VK_CHECK_RESULT(EXPR) {auto _r = vk::Result(EXPR); if (_r != vk::Result::eSuccess) vulkanLogger.LogFatal("Error in ", __FILE__, " at line ", __LINE__, ": result was ", vk::to_string(_r)); }
 

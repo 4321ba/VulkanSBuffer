@@ -1,3 +1,4 @@
+#include "pch.h"
 #include "rendering/renderer.h"
 #include "shader_manager.h"
 #include "rendering/common_rendering.h"
@@ -148,9 +149,25 @@ void Renderer::render(const RenderContext& ctx)
         .pDepthAttachment = &depthInfo
     };
 
-    //LABTODO: clear a-buffer
+    //LABTOD: clear a-buffer
     // help: ctx.cmd.fillBuffer(...);
+    size_t siz = sizeof(glm::vec4) + (theWindowManager.swapChainExtent.width * theWindowManager.swapChainExtent.height + maxTransparentFragmentCount) * sizeof(FragmentData);
+    ctx.cmd.fillBuffer(aBuffer.buffer, 0, siz, 0);
 
+    vk::BufferMemoryBarrier2 bar = {
+        .srcStageMask = vk::PipelineStageFlagBits2::eTransfer,
+        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderWrite,
+        .buffer = aBuffer.buffer,
+        .size = siz
+    };
+    vk::DependencyInfo dep = {};
+    dep.bufferMemoryBarrierCount = 1;
+    dep.pBufferMemoryBarriers = &bar;
+    ctx.cmd.pipelineBarrier2(dep);
+    
+        
     // start render pass
     if (vl.dynamicRenderingAvailable) {
         ctx.cmd.beginRendering(renderingInfo);
@@ -200,7 +217,65 @@ void Renderer::render(const RenderContext& ctx)
         ctx.cmd.endRenderPass();
     }
 
-    //LABTODO: resolve the a-buffer
+    //LABTOD: resolve the a-buffer
+    
+    vk::BufferMemoryBarrier2 bar2 = {
+        .srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .srcAccessMask = vk::AccessFlagBits2::eShaderWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderRead,
+        .buffer = aBuffer.buffer,
+        .size = siz
+    };
+    vk::DependencyInfo dep2 = {};
+    dep.bufferMemoryBarrierCount = 1;
+    dep.pBufferMemoryBarriers = &bar2;
+    ctx.cmd.pipelineBarrier2(dep2);
+    
+    
+    vk::RenderingAttachmentInfo colorInfo2 = { // color attachment (render target)
+        .imageView = wm.swapChainImageViews[ctx.imageID],
+        .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+        .loadOp = vk::AttachmentLoadOp::eClear,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+        .clearValue = vk::ClearColorValue{ 0.0f, 0.0f, 0.0f, 1.0f }
+    };
+    
+    vk::RenderingInfo renderingInfo2 = {
+        .renderArea = {{0, 0}, wm.swapChainExtent},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &colorInfo2
+    };
+    
+    if (vl.dynamicRenderingAvailable) {
+        ctx.cmd.beginRendering(renderingInfo2);
+    } else {
+        assert(false);
+    }
+    ctx.cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, transparencyResolvePipeline);
+    ctx.cmd.setViewport(0, vp);
+    ctx.cmd.setScissor(0, renderingInfo2.renderArea);
+    ctx.cmd.draw(3,1,0,0);
+    if (vl.dynamicRenderingAvailable) {
+        ctx.cmd.endRendering();
+    } else {
+        ctx.cmd.endRenderPass();
+    }
+    
+    
+    vk::BufferMemoryBarrier2 bar3 = {
+        .srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .srcAccessMask = vk::AccessFlagBits2::eShaderRead,
+        .dstStageMask = vk::PipelineStageFlagBits2::eTransfer,
+        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
+        .buffer = aBuffer.buffer,
+        .size = siz
+    };
+    vk::DependencyInfo dep3 = {};
+    dep.bufferMemoryBarrierCount = 1;
+    dep.pBufferMemoryBarriers = &bar3;
+    ctx.cmd.pipelineBarrier2(dep3);
 
     query.write(ctx.cmd, vk::PipelineStageFlagBits::eBottomOfPipe);
 
@@ -256,13 +331,13 @@ void Renderer::createPipeline(const RendererDependency& dep, CachedRenderingData
     std::array<std::string, 2> shaders;
     bool useTextures = dep.layout.infos.contains(VertexDataElem::TextureCoordinate) && theVulkanLayer.descriptorIndexingAvailable;
 
-    //LABTODO: different shader
+    //LABTOD: different shader
     if (useTextures) {
         shaders[0] = "forward.vert";
-        shaders[1] = "forward.frag";
+        shaders[1] = "geometry.frag";
     } else {
         shaders[0] = "forward_simple.vert";
-        shaders[1] = "forward_simple.frag";
+        shaders[1] = "geometry_simple.frag";
     }
 
     theShaderManager.addAndExecuteShaderDependency(cache.pipeline, { shaders[0], shaders[1] },

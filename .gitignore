@@ -4,3 +4,6 @@ wd/cache/*
 lab.zip
 intro
 x64
+build
+.kdev4
+proj.kdev4

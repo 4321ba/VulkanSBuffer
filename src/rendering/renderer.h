@@ -79,7 +79,7 @@ private:
     RendererCache<CachedRenderingData> rendererCache;
 
     // {TRANSPARENCY}
-    const size_t maxTransparentFragmentCount = 8000000; // Number of additional fragments that can be stored
+    const size_t maxTransparentFragmentCount = 80000000; // Number of additional fragments that can be stored
     VulkanPipeline transparencyResolvePipeline;
     vk::PipelineLayout transparencyResolvePipelineLayout;
     VulkanBuffer aBuffer; // the linked list, aka A-Buffer
