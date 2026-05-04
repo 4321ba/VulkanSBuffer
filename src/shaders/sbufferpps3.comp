@@ -1,0 +1,15 @@
+#version 450
+#include "transparency_common.glsl"
+
+layout(local_size_x = 1024, local_size_y = 1, local_size_z = 1) in;
+
+uint id = gl_GlobalInvocationID.x;
+uint localid = gl_LocalInvocationID.x;
+uint wgSize = 1024;
+void main()
+{
+    if (id >= wgSize && localid != 1023)
+        count[id] = count[id] + count[gl_WorkGroupID.x * gl_WorkGroupSize.x - 1];
+    if (id >= 1048575 + wgSize)
+        count[id] = count[id] + int(extent[1]);
+}

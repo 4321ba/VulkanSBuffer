@@ -26,6 +26,9 @@ void Renderer::destroy()
     theVulkanLayer.device.destroy(pipelineLayout);
     theVulkanLayer.device.destroy(transparencyResolvePipelineLayout); // {TRANSPARENCY}
     transparencyResolvePipeline.destroy(); // {TRANSPARENCY}
+    SBufferPPSPipeline.destroy();
+    SBufferPPSPipeline2.destroy();
+    SBufferPPSPipeline3.destroy();
     descriptorPoolBuilder.destroy();
     perFrameDscSetBuilder.destroyLayout();
     perObjectDscSetBuilder.destroyLayout();
@@ -151,7 +154,7 @@ void Renderer::render(const RenderContext& ctx)
 
     //LABTOD: clear a-buffer
     // help: ctx.cmd.fillBuffer(...);
-    size_t siz = sizeof(glm::vec4) + (theWindowManager.swapChainExtent.width * theWindowManager.swapChainExtent.height + maxTransparentFragmentCount) * sizeof(FragmentData);
+    size_t siz = sizeof(glm::vec4) + (theWindowManager.swapChainExtent.width * theWindowManager.swapChainExtent.height) * sizeof(uint);
     ctx.cmd.fillBuffer(aBuffer.buffer, 0, siz, 0);
 
     vk::BufferMemoryBarrier2 bar = {
@@ -222,15 +225,89 @@ void Renderer::render(const RenderContext& ctx)
     vk::BufferMemoryBarrier2 bar2 = {
         .srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
         .srcAccessMask = vk::AccessFlagBits2::eShaderWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderRead,
+        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
         .buffer = aBuffer.buffer,
         .size = siz
     };
     vk::DependencyInfo dep2 = {};
-    dep.bufferMemoryBarrierCount = 1;
-    dep.pBufferMemoryBarriers = &bar2;
+    dep2.bufferMemoryBarrierCount = 1;
+    dep2.pBufferMemoryBarriers = &bar2;
     ctx.cmd.pipelineBarrier2(dep2);
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    ctx.cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipelineLayout, 0, 1, &perFrameDescriptorSets[ctx.frameID], 0, nullptr);
+
+    const unsigned int Nwg = 1024; // Workgroup Size
+    ctx.cmd.bindPipeline(vk::PipelineBindPoint::eCompute, SBufferPPSPipeline);
+    ctx.cmd.dispatch(theWindowManager.swapChainExtent.width * theWindowManager.swapChainExtent.height / Nwg, 1, 1);
+    
+    
+    vk::BufferMemoryBarrier2 bar18 = {
+        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
+        .buffer = aBuffer.buffer,
+        .size = siz
+    };
+    vk::DependencyInfo dep18 = {};
+    dep18.bufferMemoryBarrierCount = 1;
+    dep18.pBufferMemoryBarriers = &bar18;
+    ctx.cmd.pipelineBarrier2(dep18);
+    
+    ctx.cmd.bindPipeline(vk::PipelineBindPoint::eCompute, SBufferPPSPipeline2);
+    ctx.cmd.dispatch(theWindowManager.swapChainExtent.width * theWindowManager.swapChainExtent.height / Nwg / Nwg + 1, 1, 1);
+    //ctx.cmd.dispatch(1, 1, 1);
+    
+    vk::BufferMemoryBarrier2 bar19 = {
+        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
+        .buffer = aBuffer.buffer,
+        .size = siz
+    };
+    vk::DependencyInfo dep19 = {};
+    dep19.bufferMemoryBarrierCount = 1;
+    dep19.pBufferMemoryBarriers = &bar19;
+    ctx.cmd.pipelineBarrier2(dep19);
+    
+    
+    ctx.cmd.bindPipeline(vk::PipelineBindPoint::eCompute, SBufferPPSPipeline3);
+    ctx.cmd.dispatch(theWindowManager.swapChainExtent.width * theWindowManager.swapChainExtent.height / Nwg, 1, 1);
+    
+    
+    
+    vk::BufferMemoryBarrier2 bar8 = {
+        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
+        .buffer = aBuffer.buffer,
+        .size = siz
+    };
+    vk::DependencyInfo dep8 = {};
+    dep8.bufferMemoryBarrierCount = 1;
+    dep8.pBufferMemoryBarriers = &bar8;
+    ctx.cmd.pipelineBarrier2(dep8);
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     
     
     vk::RenderingAttachmentInfo colorInfo2 = { // color attachment (render target)
@@ -273,8 +350,8 @@ void Renderer::render(const RenderContext& ctx)
         .size = siz
     };
     vk::DependencyInfo dep3 = {};
-    dep.bufferMemoryBarrierCount = 1;
-    dep.pBufferMemoryBarriers = &bar3;
+    dep3.bufferMemoryBarrierCount = 1;
+    dep3.pBufferMemoryBarriers = &bar3;
     ctx.cmd.pipelineBarrier2(dep3);
 
     query.write(ctx.cmd, vk::PipelineStageFlagBits::eBottomOfPipe);
@@ -293,7 +370,7 @@ void Renderer::createPipelineLayout()
         .addBinding(1, vk::DescriptorType::eUniformBuffer, // pointLightUniformData
             vk::ShaderStageFlagBits::eFragment)
         .addBinding(2, vk::DescriptorType::eStorageBuffer, // aBuffer {TRANSPARENCY}
-            vk::ShaderStageFlagBits::eFragment)
+            vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eCompute)
         .createLayout();
 
     perObjectDscSetBuilder.setMaximumSetCount(MAX_FRAMES_IN_FLIGHT)
@@ -425,7 +502,7 @@ void Renderer::createImages()
 
     // create the a-buffer data structure {TRANSPARENCY}
     aBuffer = theVulkanLayer.createBuffer(
-        sizeof(glm::vec4) + (theWindowManager.swapChainExtent.width * theWindowManager.swapChainExtent.height + maxTransparentFragmentCount) * sizeof(FragmentData),
+    sizeof(glm::vec4) + (theWindowManager.swapChainExtent.width * theWindowManager.swapChainExtent.height) * sizeof(uint),
         vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst, vma::MemoryUsage::eAutoPreferDevice
     );
 }
@@ -454,4 +531,8 @@ void Renderer::createResources()
         renderingInfo.pColorAttachmentFormats = &theWindowManager.swapChainImageFormat;
         return theVulkanLayer.name(thePipelineBuildHelpers.createFullscreenPipeline(transparencyResolvePipelineLayout, renderingInfo, shaders[0]), "Renderer_TransparencyResolvePipeline");
     });
+    
+    theShaderManager.addAndExecuteComputeShaderDependency(SBufferPPSPipeline, "sbufferpps.comp", pipelineLayout, "SBufferPPSPipeline");
+    theShaderManager.addAndExecuteComputeShaderDependency(SBufferPPSPipeline2, "sbufferpps2.comp", pipelineLayout, "SBufferPPSPipeline2");
+    theShaderManager.addAndExecuteComputeShaderDependency(SBufferPPSPipeline3, "sbufferpps3.comp", pipelineLayout, "SBufferPPSPipeline3");
 }

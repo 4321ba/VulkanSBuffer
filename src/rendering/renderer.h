@@ -80,9 +80,10 @@ private:
 
     // {TRANSPARENCY}
     const size_t maxTransparentFragmentCount = 80000000; // Number of additional fragments that can be stored
-    VulkanPipeline transparencyResolvePipeline;
+    VulkanPipeline transparencyResolvePipeline, SBufferPPSPipeline, SBufferPPSPipeline2, SBufferPPSPipeline3;
     vk::PipelineLayout transparencyResolvePipelineLayout;
     VulkanBuffer aBuffer; // the linked list, aka A-Buffer
+    
 
     // no dynamic rendering
     void createRenderPass();

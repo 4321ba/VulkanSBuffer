@@ -46,16 +46,5 @@ void main() {
 
     uint pixelIndex = uint(gl_FragCoord.y) * perFrame.windowSize.x + uint(gl_FragCoord.x);    
 
-    //LABTODO: build linked list
-    // help: atomicCompSwap, atomicAdd, atomicExchange, fragments.length()
-    uint newPxIdx = atomicAdd(next.x, 1) + perFrame.windowSize.x * perFrame.windowSize.y;
-    uint thirdPxIdx = atomicExchange(fragments[pixelIndex].index, newPxIdx);
-    if (thirdPxIdx == 0) {
-        fragments[pixelIndex].color = color;
-        fragments[pixelIndex].depth = gl_FragCoord.z;
-    } else {
-        fragments[newPxIdx].color = color;
-        fragments[newPxIdx].depth = gl_FragCoord.z;
-        fragments[newPxIdx].index = thirdPxIdx;
-    }
+    atomicAdd(count[pixelIndex], 1);
 }
