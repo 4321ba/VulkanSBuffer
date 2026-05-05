@@ -59,6 +59,7 @@ void Renderer::destroySwapChainDependentComponents()
 {
     depthImage.destroy();
     aBuffer.destroy(); // {TRANSPARENCY}
+    sBuffer.destroy();
     if (!theVulkanLayer.dynamicRenderingAvailable) {
         for (auto& it : framebuffer) {
             theVulkanLayer.device.destroy(it);
@@ -124,6 +125,30 @@ void Renderer::render(const RenderContext& ctx)
         }
     }
 
+    
+    /*
+    perFrameDscSetBuilder.update(perFrameDescriptorSets)
+        .writeBuffer(0, perFrameBuffers)
+        .writeBuffer(1, pointLightBuffers)
+        .writeBuffer(2, aBuffer);
+    sBuffer.destroy();
+    */
+    
+    
+    
+    size_t ssiz = (theWindowManager.swapChainExtent.width * theWindowManager.swapChainExtent.height) * (sizeof(glm::vec4)+sizeof(float)) * 20;
+    /*
+    sBuffer = theVulkanLayer.createBuffer(ssiz,
+        vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst, vma::MemoryUsage::eAutoPreferDevice
+    );
+    perFrameDscSetBuilder.update(perFrameDescriptorSets)
+        .writeBuffer(0, perFrameBuffers)
+        .writeBuffer(1, pointLightBuffers)
+        .writeBuffer(2, aBuffer)
+        .writeBuffer(3, sBuffer);
+    */
+    
+    
     query.beginFrame(ctx.cmd); // reset query
     query.write(ctx.cmd, vk::PipelineStageFlagBits::eTopOfPipe); // write timestamp
 
@@ -187,10 +212,11 @@ void Renderer::render(const RenderContext& ctx)
     for (uint32_t idx = 0; auto& it : ctx.pGameScene->gameObjects) {
         for (int i = 0; i < it.mesh->meshHandlers.size(); ++i) {
             auto& cache = rendererCache.initializeElement(it.mesh->getDependencyIndex(i), [&](auto& cache) {
+                createPipelineCounter(theRendererDependencyProvider[it.mesh->getDependencyIndex(i)], cache);
                 createPipeline(theRendererDependencyProvider[it.mesh->getDependencyIndex(i)], cache);
             });
 
-            ctx.cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, cache.pipeline);
+            ctx.cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, cache.pipelineCntr);
             ctx.cmd.setViewport(0, vp);
             ctx.cmd.setScissor(0, renderingInfo.renderArea);
 
@@ -201,7 +227,7 @@ void Renderer::render(const RenderContext& ctx)
             );
 
             auto vertexBuffers = it.mesh->getVertexBindingInfo(i);
-            auto [bufs, offsets, count] = extractVertexBufferBindingInfo(vertexBuffers, cache.bindings);
+            auto [bufs, offsets, count] = extractVertexBufferBindingInfo(vertexBuffers, cache.bindings2);
             ctx.cmd.bindVertexBuffers(0, count, bufs.data(), offsets.data());
 
             if (it.mesh->getIndexBindingInfo(i).buffer.valid()) {
@@ -305,6 +331,131 @@ void Renderer::render(const RenderContext& ctx)
     
     
     
+    // TODO innen
+    // ehhez barrier ??? h a cpu kód akkor fusson itt le, amikor az előző kód már a gpu-n is lefutott !?
+    //void* bm = aBuffer.map();
+    //printf("%d\n", ((uint*)bm)[10]);
+    //aBuffer.unmap();
+    
+    vk::BufferMemoryBarrier2 bar48 = {
+        .srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
+        .dstStageMask = vk::PipelineStageFlagBits2::eTransfer,
+        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
+        .buffer = sBuffer.buffer,
+        .size = ssiz
+    };
+    vk::DependencyInfo dep48 = {};
+    dep48.bufferMemoryBarrierCount = 1;
+    dep48.pBufferMemoryBarriers = &bar48;
+    ctx.cmd.pipelineBarrier2(dep48);
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    ctx.cmd.fillBuffer(sBuffer.buffer, 0, ssiz, 0);
+
+    vk::BufferMemoryBarrier2 bar49 = {
+        .srcStageMask = vk::PipelineStageFlagBits2::eTransfer,
+        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+        .buffer = sBuffer.buffer,
+        .size = ssiz
+    };
+    vk::DependencyInfo dep49 = {};
+    dep49.bufferMemoryBarrierCount = 1;
+    dep49.pBufferMemoryBarriers = &bar49;
+    ctx.cmd.pipelineBarrier2(dep49);
+    
+        
+    // start render pass
+    if (vl.dynamicRenderingAvailable) {
+        ctx.cmd.beginRendering(renderingInfo);
+    } else {
+        startRenderpass(ctx);
+    }
+
+    // main render pass
+    ctx.cmd.bindDescriptorSets(
+        vk::PipelineBindPoint::eGraphics, pipelineLayout,
+        0, { perFrameDescriptorSets[ctx.frameID], theAssetManager.materialDescriptorSet }, nullptr
+    );
+
+    for (uint32_t idx = 0; auto& it : ctx.pGameScene->gameObjects) {
+        for (int i = 0; i < it.mesh->meshHandlers.size(); ++i) {
+            auto& cache = rendererCache.initializeElement(it.mesh->getDependencyIndex(i), [&](auto& cache) {
+                createPipeline(theRendererDependencyProvider[it.mesh->getDependencyIndex(i)], cache);
+            });
+
+            ctx.cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, cache.pipeline);
+            ctx.cmd.setViewport(0, vp);
+            ctx.cmd.setScissor(0, renderingInfo.renderArea);
+
+            uint32_t dynamicOffset = idx++ * static_cast<uint32_t>(dynamicAlignment);
+            ctx.cmd.bindDescriptorSets(
+                vk::PipelineBindPoint::eGraphics, pipelineLayout,
+                2, perObjectDescriptorSets[ctx.frameID], dynamicOffset
+            );
+
+            auto vertexBuffers = it.mesh->getVertexBindingInfo(i);
+            auto [bufs, offsets, count] = extractVertexBufferBindingInfo(vertexBuffers, cache.bindings);
+            ctx.cmd.bindVertexBuffers(0, count, bufs.data(), offsets.data());
+
+            if (it.mesh->getIndexBindingInfo(i).buffer.valid()) {
+                auto info = it.mesh->getIndexBindingInfo(i);
+                ctx.cmd.bindIndexBuffer(info.buffer->buffer.buffer, info.offset, info.type);
+                ctx.cmd.drawIndexed(it.mesh->getIndexCount(i), 1, 0, 0, 0);
+            } else {
+                ctx.cmd.draw(it.mesh->getIndexCount(i), 1, 0, 0);
+            }
+        }
+    }
+
+    if (vl.dynamicRenderingAvailable) {
+        ctx.cmd.endRendering();
+    } else {
+        ctx.cmd.endRenderPass();
+    }
+    
+    
+    
+    vk::BufferMemoryBarrier2 bar50 = {
+        .srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
+        .buffer = sBuffer.buffer,
+        .size = ssiz
+    };
+    vk::DependencyInfo dep50 = {};
+    dep50.bufferMemoryBarrierCount = 1;
+    dep50.pBufferMemoryBarriers = &bar50;
+    ctx.cmd.pipelineBarrier2(dep50);
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     
     
     
@@ -354,6 +505,15 @@ void Renderer::render(const RenderContext& ctx)
     dep3.pBufferMemoryBarriers = &bar3;
     ctx.cmd.pipelineBarrier2(dep3);
 
+    
+    
+    
+    
+    
+    
+    
+    
+    
     query.write(ctx.cmd, vk::PipelineStageFlagBits::eBottomOfPipe);
 
     query.endFrame();
@@ -370,6 +530,8 @@ void Renderer::createPipelineLayout()
         .addBinding(1, vk::DescriptorType::eUniformBuffer, // pointLightUniformData
             vk::ShaderStageFlagBits::eFragment)
         .addBinding(2, vk::DescriptorType::eStorageBuffer, // aBuffer {TRANSPARENCY}
+            vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eCompute)
+        .addBinding(3, vk::DescriptorType::eStorageBuffer, // sBuffer {TRANSPARENCY}
             vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eCompute)
         .createLayout();
 
@@ -400,8 +562,97 @@ void Renderer::updateDescriptorSets()
     perFrameDscSetBuilder.update(perFrameDescriptorSets)
         .writeBuffer(0, perFrameBuffers)
         .writeBuffer(1, pointLightBuffers)
-        .writeBuffer(2, aBuffer); // {TRANSPARENCY}
+        .writeBuffer(2, aBuffer) // {TRANSPARENCY}
+        .writeBuffer(3, sBuffer);
 }
+
+void Renderer::createPipelineCounter(const RendererDependency& dep, CachedRenderingData& cache)
+{
+    std::array<std::string, 2> shaders;
+    bool useTextures = dep.layout.infos.contains(VertexDataElem::TextureCoordinate) && theVulkanLayer.descriptorIndexingAvailable;
+
+    //LABTOD: different shader
+    if (useTextures) {
+        shaders[0] = "forward.vert";
+        shaders[1] = "geometryCounter.frag";
+    } else {
+        shaders[0] = "forward_simple.vert";
+        shaders[1] = "geometry_simpleCounter.frag";
+    }
+
+    theShaderManager.addAndExecuteShaderDependency(cache.pipelineCntr, { shaders[0], shaders[1] },
+        [this, &cache, dep = dep, useTextures = useTextures]
+            (auto shaders) {
+        auto& vl = theVulkanLayer;
+        auto& wm = theWindowManager;
+
+        int binding = 0;
+        VertexInputBindingBuilder vertexInputBuilder;
+        vertexInputBuilder.
+            addVertexAttribute(0, vk::Format::eR32G32B32Sfloat, dep.layout.infos.find(VertexDataElem::Position)->second.stride).
+            addVertexAttribute(1, vk::Format::eR32G32B32Sfloat, dep.layout.infos.find(VertexDataElem::Normal)->second.stride);
+        cache.bindings2[binding++] = VertexDataElem::Position;
+        cache.bindings2[binding++] = VertexDataElem::Normal;
+
+        if (useTextures) {
+            vertexInputBuilder.
+                addVertexAttribute(2, vk::Format::eR32G32Sfloat, dep.layout.infos.find(VertexDataElem::TextureCoordinate)->second.stride);
+            cache.bindings2[binding++] = VertexDataElem::TextureCoordinate;
+        }
+
+        auto vertexInputDesc = vertexInputBuilder.build();
+
+        vk::PipelineRasterizationStateCreateInfo rasterizer = {
+            .depthClampEnable = VK_FALSE,
+            .rasterizerDiscardEnable = VK_FALSE,
+            .polygonMode = vk::PolygonMode::eFill,
+            .cullMode = vk::CullModeFlagBits::eBack,
+            .frontFace = vk::FrontFace::eCounterClockwise,
+            .depthBiasEnable = VK_FALSE,
+            .lineWidth = 1.0f
+        };
+
+        vk::PipelineMultisampleStateCreateInfo multisampling = {
+            .rasterizationSamples = vk::SampleCountFlagBits::e1,
+            .sampleShadingEnable = VK_FALSE
+        };
+
+        vk::PipelineDepthStencilStateCreateInfo depthStencil = {
+            .depthTestEnable = VK_TRUE,
+            .depthWriteEnable = VK_TRUE,
+            .depthCompareOp = vk::CompareOp::eLess,
+            .depthBoundsTestEnable = VK_FALSE,
+            .stencilTestEnable = VK_FALSE
+        };
+
+        // LABTODO: empty render pass
+        vk::PipelineRenderingCreateInfo renderingInfo = {
+            .colorAttachmentCount = 1,
+            .pColorAttachmentFormats = &wm.swapChainImageFormat,
+            .depthAttachmentFormat = vl.findDepthFormat()
+        };
+
+        vk::GraphicsPipelineCreateInfo pipelineInfo = {
+            .pNext = &renderingInfo,
+            .stageCount = 2,
+            .pStages = shaders,
+            .pVertexInputState = &vertexInputDesc,
+            .pInputAssemblyState = &thePipelineBuildHelpers.triangleListInputAssembly,
+            .pViewportState = &thePipelineBuildHelpers.dynamicViewportScissorState,
+            .pRasterizationState = &rasterizer,
+            .pMultisampleState = &multisampling,
+            .pDepthStencilState = &depthStencil,
+            .pColorBlendState = thePipelineBuildHelpers.getDisabledColorBlendingState<1>(),
+            .pDynamicState = thePipelineBuildHelpers.getDynamicState<vk::DynamicState::eViewport, vk::DynamicState::eScissor>(),
+            .layout = pipelineLayout,
+            .renderPass = vl.dynamicRenderingAvailable ? nullptr : renderPass,
+            .subpass = 0
+        };
+
+        return theVulkanLayer.name(theVulkanLayer.createGraphicsPipeline(pipelineInfo), "Renderer_PipelineCOunter");
+    });
+}
+
 
 void Renderer::createPipeline(const RendererDependency& dep, CachedRenderingData& cache)
 {
@@ -503,6 +754,11 @@ void Renderer::createImages()
     // create the a-buffer data structure {TRANSPARENCY}
     aBuffer = theVulkanLayer.createBuffer(
     sizeof(glm::vec4) + (theWindowManager.swapChainExtent.width * theWindowManager.swapChainExtent.height) * sizeof(uint),
+        vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst, vma::MemoryUsage::eAutoPreferDevice//, vma::AllocationCreateFlagBits::eHostAccessRandomBit // TODO kell ez az AllocationCreateFlagBits?
+    );
+    
+    size_t ssiz = (theWindowManager.swapChainExtent.width * theWindowManager.swapChainExtent.height) * (sizeof(glm::vec4)+sizeof(float)) * 20;//TODO dummy méret
+    sBuffer = theVulkanLayer.createBuffer(ssiz,
         vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst, vma::MemoryUsage::eAutoPreferDevice
     );
 }

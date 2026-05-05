@@ -17,17 +17,21 @@ public:
 
 private:
     struct CachedRenderingData {
-        VulkanPipeline pipeline;
-        std::array<VertexDataElem, (int)VertexDataElem::_SIZE> bindings;
+        VulkanPipeline pipeline, pipelineCntr;
+        std::array<VertexDataElem, (int)VertexDataElem::_SIZE> bindings, bindings2;
 
         CachedRenderingData() {
             bindings.fill(VertexDataElem::_SIZE);
+            bindings2.fill(VertexDataElem::_SIZE);
         }
 
         void destroy()
         {
             if (pipeline) {
                 pipeline.destroy();
+            }
+            if (pipelineCntr) {
+                pipelineCntr.destroy();
             }
         }
     };
@@ -62,6 +66,7 @@ private:
 
     void createPipelineLayout();
     void createPipeline(const RendererDependency& dep, CachedRenderingData& comp);
+    void createPipelineCounter(const RendererDependency& dep, CachedRenderingData& comp);
     void createResources();
     void createImages();
     void updateDescriptorSets();
@@ -82,7 +87,7 @@ private:
     const size_t maxTransparentFragmentCount = 80000000; // Number of additional fragments that can be stored
     VulkanPipeline transparencyResolvePipeline, SBufferPPSPipeline, SBufferPPSPipeline2, SBufferPPSPipeline3;
     vk::PipelineLayout transparencyResolvePipelineLayout;
-    VulkanBuffer aBuffer; // the linked list, aka A-Buffer
+    VulkanBuffer aBuffer, sBuffer; // the linked list, aka A-Buffer
     
 
     // no dynamic rendering

@@ -24,4 +24,13 @@ layout(set = 0, binding = 2) buffer ABuffer {
     uint count[]; // fragments are stored here as they are rasterized. Size is determined by the bound buffer
 };
 
+struct PixelCD {
+    vec4 color;
+    float depth;
+};
+
+layout(set = 0, binding = 3) buffer SBuffer {
+    PixelCD pixelcds[];
+};
+
 #endif//TRANSPARENCY_COMMON_GLSL

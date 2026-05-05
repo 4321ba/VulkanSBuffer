@@ -46,5 +46,12 @@ void main() {
 
     uint pixelIndex = uint(gl_FragCoord.y) * perFrame.windowSize.x + uint(gl_FragCoord.x);    
 
-    atomicAdd(count[pixelIndex], 1);
+    //atomicAdd(colors[pixelIndex], 1);
+    
+    //uint cnt = 0;
+    //if (pixelIndex>0)//igazából ez nem is kell, a -1. index is még valid, 0 és a mienk
+    uint cnt = atomicAdd(count[pixelIndex-1], 1);
+        
+    pixelcds[cnt].color = color;
+    pixelcds[cnt].depth = gl_FragCoord.z;
 }

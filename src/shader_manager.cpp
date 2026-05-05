@@ -160,7 +160,7 @@ void ShaderManager::compileShaders(bool all)
         auto outPath = cDirShader / (p.filename().string() + ".spv");
         vulkanLogger.LogInfo("Compiling shader: " + p.filename().string());
 #ifdef __unix__
-        system(("glslc -c --target-spv=spv1.5 \"" + p.string() + "\" -o \"" + outPath.string() + '\"').c_str());
+        system(("glslc -c -g --target-spv=spv1.5 \"" + p.string() + "\" -o \"" + outPath.string() + '\"').c_str());
 #elif defined(_WIN32) || defined(_WIN64)
         system(("%VULKAN_SDK%/Bin/glslc.exe -c -g --target-env=vulkan1.3 --target-spv=spv1.6  \"" + p.string() + "\" -o \"" + outPath.string() + '\"').c_str());
         //system(("%VULKAN_SDK%/Bin/glslangValidator.exe -e main -gVs -V --target-env vulkan1.3 \"" + p.string() + "\" -o \"" + outPath.string() + '\"').c_str());
